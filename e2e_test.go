@@ -106,7 +106,7 @@ func TestEndToEndPaperTrade(t *testing.T) {
 	if len(s.Book.Fills) != 2 || s.Book.Positions[0].Stage != 1 || s.Book.Realized <= 0 {
 		t.Fatalf("no partial sale: %+v", s.Book)
 	}
-	for _, f := range []string{"Dashboard.html", "Paper-Trades.csv", "Pruefjournal.csv"} {
+	for _, f := range []string{"bot.log", "Paper-Trades.csv", "Pruefjournal.csv"} {
 		if _, err := os.Stat(filepath.Join(dir, f)); err != nil {
 			t.Fatal(err)
 		}

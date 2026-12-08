@@ -1,3 +1,5 @@
 dist/
 *.exe
 /data/
+download/
+/soldesk

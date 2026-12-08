@@ -3,13 +3,11 @@ package main
 import (
 	"bytes"
 	"context"
-	_ "embed"
 	"encoding/csv"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
-	"html/template"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -18,47 +16,7 @@ import (
 	"time"
 )
 
-//go:embed dashboard.html
-var layout string
-var page = template.Must(template.New("dashboard").Funcs(template.FuncMap{
-	"age": func(now, then time.Time) string {
-		if then.IsZero() || then.After(now) {
-			return "–"
-		}
-		d := now.Sub(then).Round(time.Minute)
-		if d < time.Hour {
-			return fmt.Sprintf("%d min", int(d.Minutes()))
-		}
-		return fmt.Sprintf("%d h %02d min", int(d.Hours()), int(d.Minutes())%60)
-	},
-	"clock": func(t time.Time) string {
-		if t.IsZero() {
-			return "–"
-		}
-		return t.UTC().Format("02.01.2006 15:04:05 UTC")
-	},
-	"usd": func(v float64) string {
-		if v < 0 {
-			return fmt.Sprintf("−$%.2f", -v)
-		}
-		return fmt.Sprintf("$%.2f", v)
-	},
-	"big":    usd,
-	"signed": func(v float64) string { return fmt.Sprintf("%+.1f %%", v) },
-	"recent": func(f []Fill, n int) []Fill {
-		out := make([]Fill, 0, n)
-		for i := len(f) - 1; i >= 0 && len(out) < n; i-- {
-			out = append(out, f[i])
-		}
-		return out
-	},
-	"gain": func(b Book) float64 {
-		if b.Start <= 0 {
-			return 0
-		}
-		return 100 * (b.Equity/b.Start - 1)
-	},
-}).Parse(layout))
+const version = "3.1"
 
 // maxLog caps the review journal so journal.json stays small on long runs.
 const maxLog = 20000
@@ -98,19 +56,14 @@ func atomic(path string, d []byte) error {
 	}
 	return replace(f.Name(), path)
 }
+
+// publish stores the journal and the two CSV exports.
 func publish(dir string, s Scan) error {
 	b, err := json.Marshal(s)
 	if err != nil {
 		return err
 	}
 	if err = atomic(filepath.Join(dir, "journal.json"), b); err != nil {
-		return err
-	}
-	var html bytes.Buffer
-	if err = page.Execute(&html, s); err != nil {
-		return err
-	}
-	if err = atomic(filepath.Join(dir, "Dashboard.html"), html.Bytes()); err != nil {
 		return err
 	}
 	var csvFile bytes.Buffer
@@ -132,9 +85,9 @@ func publish(dir string, s Scan) error {
 	tb.WriteString("\uFEFF")
 	wt := csv.NewWriter(&tb)
 	wt.Comma = ';'
-	_ = wt.Write([]string{"UTC", "Mint", "Seite", "Preis USD", "Menge", "Cash Delta USD", "PnL netto USD", "Stop USD", "Grund"})
+	_ = wt.Write([]string{"UTC", "Token", "Mint", "Seite", "Preis USD", "Menge", "Cash Delta USD", "PnL netto USD", "Stop USD", "Grund"})
 	for _, f := range s.Book.Fills {
-		_ = wt.Write([]string{f.Time.Format(time.RFC3339), f.Mint, f.Side, fmt.Sprint(f.Price), fmt.Sprint(f.Qty), fmt.Sprint(f.Net), fmt.Sprint(f.PNL), fmt.Sprint(f.Stop), f.Reason})
+		_ = wt.Write([]string{f.Time.Format(time.RFC3339), f.Name, f.Mint, f.Side, fmt.Sprint(f.Price), fmt.Sprint(f.Qty), fmt.Sprint(f.Net), fmt.Sprint(f.PNL), fmt.Sprint(f.Stop), f.Reason})
 	}
 	wt.Flush()
 	if wt.Error() != nil {
@@ -142,6 +95,7 @@ func publish(dir string, s Scan) error {
 	}
 	return atomic(filepath.Join(dir, "Paper-Trades.csv"), tb.Bytes())
 }
+
 func derive(old Scan, p []Pool, now time.Time, slot int64, pages int, status string, c Config) Scan {
 	s := Scan{At: now, Slot: slot, Status: status, PageCount: pages, Book: old.Book, Log: append([]Event(nil), old.Log...), Cfg: c}
 	for _, p := range p {
@@ -150,6 +104,7 @@ func derive(old Scan, p []Pool, now time.Time, slot int64, pages int, status str
 	sort.SliceStable(s.Results, func(i, j int) bool { return s.Results[i].Pool.Liquidity > s.Results[j].Pool.Liquidity })
 	return s
 }
+
 func (s *Scan) record() {
 	last := map[string]string{}
 	for _, e := range s.Log {
@@ -166,6 +121,7 @@ func (s *Scan) record() {
 		s.Log = append([]Event(nil), s.Log[len(s.Log)-maxLog:]...)
 	}
 }
+
 func poll(ctx context.Context, old Scan, c Config) (Scan, error) {
 	p, err := getPools(ctx, 1)
 	if err != nil {
@@ -204,128 +160,143 @@ func poll(ctx context.Context, old Scan, c Config) (Scan, error) {
 	s.Healthy = err == nil
 	return s, nil
 }
-func run(ctx context.Context, dir string, once, noBrowser bool) error {
-	if err := os.MkdirAll(dir, 0700); err != nil {
-		return err
+
+// scanOnce manages open positions, reads the market and, unless paused,
+// opens new paper positions. It returns the new state and the feed error.
+func scanOnce(ctx context.Context, s Scan, c Config, ce error, paused bool) (Scan, error) {
+	s.Cfg = c
+	s.Book.lossGuard(time.Now().UTC(), c)
+	warning := manage(ctx, &s.Book, c)
+	s.Book.lossGuard(time.Now().UTC(), c)
+	next, e := poll(ctx, s, c)
+	next.Cfg = c
+	if ctx.Err() != nil {
+		return next, ctx.Err()
 	}
-	release, err := takeLock(filepath.Join(dir, "scanner.lock"))
-	if err != nil {
-		return err
+	switch {
+	case e != nil:
+		next.Status = "Kein neuer Scan: " + e.Error()
+		next.Gate = "Keine Einstiege: Marktfeed nicht verfügbar"
+	case ce != nil:
+		next.Gate = "Keine Einstiege: " + ce.Error()
+	case paused:
+		next.Gate = "Pausiert · keine neuen Einstiege; offene Positionen werden weiter verwaltet"
+	case warning != "":
+		next.Gate = "Keine Einstiege: " + warning
+	default:
+		admit(ctx, &next, c)
 	}
-	defer release()
-	dash := filepath.Join(dir, "Dashboard.html")
-	c, ce := loadConfig(dir)
+	if ctx.Err() != nil {
+		return next, ctx.Err()
+	}
+	if e == nil {
+		next.record()
+	}
+	now := time.Now().UTC()
+	next.Book.lossGuard(now, c)
+	next.Book.report(now, next.Log)
+	next.Book.sample(now)
+	return next, e
+}
+
+func loadScan(dir string, c Config) (Scan, error) {
 	var s Scan
 	b, err := os.ReadFile(filepath.Join(dir, "journal.json"))
 	if err == nil {
 		if err = json.Unmarshal(b, &s); err != nil {
-			return fmt.Errorf("beschädigtes Journal (journal.json löschen setzt das Konto zurück): %w", err)
+			return s, fmt.Errorf("beschädigtes Journal (journal.json löschen setzt das Konto zurück): %w", err)
 		}
 	} else if !errors.Is(err, os.ErrNotExist) {
-		return err
+		return s, err
 	}
 	if s.Book.Version == 0 {
 		s.Book = newBook(c.StartCash)
 	}
 	if s.Book.Version != bookVersion || s.Book.Stopped == nil {
-		return fmt.Errorf("Paper-Konto ungültig (journal.json löschen setzt das Konto zurück)")
+		return s, fmt.Errorf("Paper-Konto ungültig (journal.json löschen setzt das Konto zurück)")
 	}
 	s.Cfg = c
-	s.Status = "Verbindung wird aufgebaut"
-	if err := publish(dir, s); err != nil {
+	return s, nil
+}
+
+// errAlreadyRunning means another instance holds the data folder.
+var errAlreadyRunning = errors.New("läuft bereits")
+
+// run starts the bot. With once it does a single scan without dashboard
+// server (used by tests and for a quick check from the command line).
+func run(ctx context.Context, dir string, once, noBrowser bool) error {
+	if err := os.MkdirAll(dir, 0700); err != nil {
 		return err
 	}
-	if !noBrowser {
-		if e := openDashboard(dash); e != nil {
-			fmt.Println(e)
+	c, ce := loadConfig(dir)
+	release, err := takeLock(filepath.Join(dir, "scanner.lock"))
+	if err != nil {
+		if !once && !noBrowser {
+			_ = openDashboard(fmt.Sprintf("http://127.0.0.1:%d/", c.Port))
 		}
+		return errAlreadyRunning
 	}
-	fmt.Printf("SOLANA PAPER DESK V3 – Simulation; keine echten Orders\nDashboard: %s\nEinstellungen: %s\n%s\nSchliessen oder Strg+C stoppt den Scan.\n\n",
-		dash, filepath.Join(dir, settingsFile), c.sourceNote())
-	if ce != nil {
-		fmt.Println("Einstellungen:", ce)
+	defer release()
+	initLog(dir)
+	s, err := loadScan(dir, c)
+	if err != nil {
+		return err
 	}
-	for ctx.Err() == nil {
-		start := time.Now()
-		c, ce = loadConfig(dir)
-		s.Cfg = c
-		s.Book.lossGuard(time.Now().UTC(), c)
-		warning := manage(ctx, &s.Book, c)
-		s.Book.lossGuard(time.Now().UTC(), c)
-		next, e := poll(ctx, s, c)
-		next.Cfg = c
-		if ctx.Err() != nil {
-			break
-		}
-		if e != nil {
-			next.Status = "Kein neuer Scan: " + e.Error()
-			next.Gate = "Keine Einstiege: Marktfeed nicht verfügbar"
-		} else if ce != nil {
-			next.Gate = "Keine Einstiege: " + ce.Error()
-		} else if warning != "" {
-			next.Gate = "Keine Einstiege: " + warning
-		} else {
-			admit(ctx, &next, c)
-		}
-		if ctx.Err() != nil {
-			s = next
-			break
-		}
-		if e == nil {
-			next.record()
-		}
-		next.Book.lossGuard(time.Now().UTC(), c)
-		next.Book.report(time.Now().UTC(), next.Log)
+	if once {
+		next, e := scanOnce(ctx, s, c, ce, false)
 		if err := publish(dir, next); err != nil {
 			return err
 		}
-		s = next
-		bk := s.Book
-		fmt.Printf("%s | %d Pools | Konto %s (%+.1f %%) | %d offen | W/L %d/%d | %s\n",
-			time.Now().Format("15:04:05"), len(s.Results), fmt.Sprintf("$%.2f", bk.Equity), 100*(bk.Equity/bk.Start-1),
-			len(bk.Positions), bk.Wins, bk.Losses, s.Status)
-		if once {
-			return e
-		}
-		wait := time.Until(start.Add(time.Duration(c.ScanSeconds) * time.Second))
-		if wait < 10*time.Second {
-			wait = 10 * time.Second
-		}
-		if e != nil && wait < 2*time.Minute {
-			wait = 2 * time.Minute
-		}
-		select {
-		case <-time.After(wait):
-		case <-ctx.Done():
+		logf("%d Pools | Konto $%.2f | %s", len(next.Results), next.Book.Equity, next.Status)
+		return e
+	}
+	a := newApp(dir, s)
+	url, err := a.serve(ctx, c.Port)
+	if err != nil {
+		return err
+	}
+	logf("Solana Paper Desk V%s gestartet · Dashboard %s · Daten %s", version, url, dir)
+	logf("%s", c.sourceNote())
+	if ce != nil {
+		logf("Einstellungen: %v", ce)
+	}
+	if !noBrowser {
+		if e := openDashboard(url); e != nil {
+			logf("%v", e)
 		}
 	}
-	s.Status = "Scanner gestoppt"
-	return publish(dir, s)
+	a.loop(ctx)
+	return nil
 }
+
 func main() {
 	once := flag.Bool("once", false, "Ein Scan, dann beenden")
-	noBrowser := flag.Bool("no-browser", false, "Browser nicht öffnen")
+	noBrowser := flag.Bool("no-browser", false, "Dashboard beim Start nicht öffnen")
+	headless := flag.Bool("headless", false, "Ohne Symbol im Infobereich")
 	dir := flag.String("data-dir", "", "Anderer Datenordner")
 	flag.Parse()
 	if *dir == "" {
 		base, err := defaultDir()
 		if err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			waitOnError()
-			os.Exit(1)
+			fatal(err)
 		}
 		*dir = filepath.Join(base, "Solana_Paper_Desk_V3")
 	}
 	p, err := filepath.Abs(*dir)
-	// SIGTERM also arrives when the console window is closed on Windows.
+	if err != nil {
+		fatal(err)
+	}
+	// SIGTERM also arrives on Windows logoff/shutdown.
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
-	if err == nil {
-		err = run(ctx, p, *once, *noBrowser)
+	done := make(chan error, 1)
+	go func() { done <- run(ctx, p, *once, *noBrowser) }()
+	if *once || *headless {
+		err = <-done
+	} else {
+		err = withTray(ctx, cancel, p, done)
 	}
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		waitOnError()
-		os.Exit(1)
+	if err != nil && !errors.Is(err, errAlreadyRunning) && !errors.Is(err, context.Canceled) {
+		fatal(err)
 	}
 }

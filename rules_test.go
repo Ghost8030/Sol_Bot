@@ -159,7 +159,7 @@ func TestJournal(t *testing.T) {
 	if err := publish(d, s); err != nil {
 		t.Fatal(err)
 	}
-	if b, e := os.ReadFile(filepath.Join(d, "Dashboard.html")); e != nil || !strings.Contains(string(b), "&lt;b&gt;external") {
+	if b, e := os.ReadFile(filepath.Join(d, "Pruefjournal.csv")); e != nil || !strings.Contains(string(b), "Zeit UTC") {
 		t.Fatal(e)
 	}
 	if b, _ := os.ReadFile(filepath.Join(d, "journal.json")); strings.Contains(string(b), "birdeye") {

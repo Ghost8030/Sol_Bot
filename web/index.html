@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Solana Paper Desk</title>
+<link rel="icon" href="icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar">
+    <div class="brand"><img class="logo" src="icon.png" alt=""><div>Solana Paper Desk<div class="small muted" id="ver">Simulation</div></div></div>
+    <nav id="nav">
+      <a href="#overview" data-page="overview"><span class="ico">◧</span>Übersicht</a>
+      <a href="#positions" data-page="positions"><span class="ico">◎</span>Positionen <span class="badge" id="nPos"></span></a>
+      <a href="#candidates" data-page="candidates"><span class="ico">⌕</span>Kandidaten <span class="badge" id="nCand"></span></a>
+      <a href="#trades" data-page="trades"><span class="ico">⇅</span>Trades</a>
+      <a href="#settings" data-page="settings"><span class="ico">⚙</span>Einstellungen</a>
+      <a href="#system" data-page="system"><span class="ico">▤</span>System &amp; Logs</a>
+    </nav>
+    <div class="grow"></div>
+    <div class="side-foot">
+      <div class="pill sim">SIMULATION · KEINE ECHTEN ORDERS</div>
+      <div class="small muted">Keine Wallet, kein echtes Geld.</div>
+    </div>
+  </aside>
+  <main class="main">
+    <header class="topbar">
+      <div class="status"><span class="dot" id="dot"></span><div><div id="gate" class="gate">Verbinde …</div><div class="small muted" id="stamp"></div></div></div>
+      <div class="actions">
+        <button class="btn" id="btnScan" title="Sofort einen neuen Scan starten">↻ Jetzt scannen</button>
+        <button class="btn" id="btnPause">❚❚ Einstiege pausieren</button>
+      </div>
+    </header>
+    <div id="offline" class="banner neg-bg" hidden>Keine Verbindung zum Bot. Läuft das Programm noch? (Symbol unten rechts in der Taskleiste)</div>
+    <section id="page"></section>
+  </main>
+</div>
+<div id="toast" class="toast" hidden></div>
+<script src="app.js"></script>
+</body>
+</html>

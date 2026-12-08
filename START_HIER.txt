@@ -1,18 +1,40 @@
-SOLANA PAPER DESK V3 · WINDOWS
-==============================
+SOLANA PAPER DESK · WINDOWS
+===========================
 
-Start: ZIP entpacken, Solana_Paper_Desk_V3.exe doppelklicken
-(Windows auf ARM, z. B. Surface/Snapdragon: Solana_Paper_Desk_V3_ARM64.exe).
-Python, Grok, ein API-Key und eine Wallet sind nicht nötig.
+START
+-----
+ZIP entpacken und Solana_Paper_Desk.exe doppelklicken
+(Windows auf ARM, z. B. Surface/Snapdragon: Solana_Paper_Desk_ARM64.exe).
+Kein Python, kein API-Key, keine Wallet nötig. Nur Internet.
+
+- Es öffnet sich KEIN schwarzes Fenster. Das Dashboard erscheint im
+  Browser unter http://127.0.0.1:8091
+- Unten rechts in der Taskleiste erscheint das Symbol (evtl. unter dem
+  Pfeil ^ für ausgeblendete Symbole):
+    Linksklick  → Dashboard öffnen
+    Rechtsklick → Dashboard öffnen · Einstiege pausieren ·
+                  Datenordner öffnen · Beenden
+- Den Browser-Tab darfst du schliessen; der Bot läuft im Hintergrund
+  weiter. Ein zweiter Doppelklick auf die EXE öffnet nur das Dashboard.
+- Mit Windows starten: Dashboard → System & Logs → «Mit Windows starten».
 
 Die EXE ist nicht digital signiert. Windows SmartScreen zeigt deshalb
 evtl. «Der Computer wurde durch Windows geschützt»: «Weitere
 Informationen» → «Trotzdem ausführen». Manche Virenscanner melden
-unsignierte Go-Programme fälschlich; der Quellcode liegt im Repository.
+unsignierte Programme fälschlich; der Quellcode liegt im Repository.
 
-Das Dashboard öffnet sich im Standardbrowser und lädt sich jede Minute neu.
-Das schwarze Programmfenster darf minimiert werden, aber nicht geschlossen:
-Schliessen oder Strg+C stoppt den Bot. Standby unterbricht ihn.
+DAS DASHBOARD
+-------------
+Übersicht      Kontowert, Gewinn, Trefferquote, Kontoverlauf, offene
+               Positionen, letzte Trades
+Positionen     Gewinn/Verlust, Stop, Stufe, Button «Schliessen»
+Kandidaten     alle neuen Pools mit Filter und Suche; Klick zeigt,
+               welche Regel bestanden oder gesperrt hat
+Trades         alle Käufe/Verkäufe, Berichte, CSV-Export für Excel
+Einstellungen  alle Regeln als Formular, gelten ab dem nächsten Scan
+System & Logs  Status, Protokoll, Autostart, Datenordner, Konto-Reset
+Oben: «Jetzt scannen» und «Einstiege pausieren» (offene Positionen
+werden auch pausiert weiter verwaltet).
 
 ES IST EINE SIMULATION
 ----------------------
@@ -21,67 +43,43 @@ Die Ergebnisse zeigen, wie die Regeln mit echten Live-Kursen
 abgeschnitten hätten, inklusive angenommener Slippage und Gebühren.
 Gute Paper-Ergebnisse sind keine Garantie für echten Handel.
 
-WAS GEGENÜBER V2 BESSER IST
----------------------------
-- Paper-Trades laufen sofort, ohne Birdeye-Key und ohne Börsenliste.
-  (V2 blockierte ohne beides jeden Einstieg.)
-- Zusätzliche Sicherheitsprüfungen: Freeze-Autorität und riskante
-  Token-2022-Funktionen (Zwangs-Übertragung, Transfer-Hook, Gebühren,
-  Pause), alles in einem einzigen RPC-Aufruf.
-- Top-10-Halter werden auch ohne Birdeye geprüft (Solana-RPC), wobei
-  der Liquiditäts-Tresor des Pools herausgerechnet wird.
-- Handelsaktivität als Filter: Mindestvolumen, Mindestanzahl Käufe,
-  nicht mehr Verkäufe als Käufe, keine überhitzten +1000 %-Kerzen.
-- Bessere Ausstiege: Nach dem ersten Teilverkauf läuft sofort der
-  30 %-Trailing-Stop (V2 erst nach dem zweiten), Stop mindestens auf
-  Einstand, Ausstieg bei −40 % Pool-Liquidität (Rug-Schutz) und
-  Zeitstopp nach 6 h ohne Gewinnmitnahme.
-- Mit Birdeye-Key: Dev-Monitor erkennt jeden Verkauf/Transfer des
-  Creators (−20 % Bestand), nicht nur Überweisungen an bekannte Börsen.
-- Robuster: automatische Wiederholung bei API-Limits (HTTP 429),
-  fehlende Seiten 2/3 stoppen nicht mehr alle Einstiege,
-  Audits werden 10 min zwischengespeichert, Journal wächst nicht endlos.
-- Preiseinfluss nach Pool-Grösse wird mitsimuliert.
-- Alle Regeln einstellbar in papier-einstellungen.json.
+DATENQUELLEN (kostenlos, ohne Anmeldung)
+----------------------------------------
+GeckoTerminal: neue Pools, Kurse, Liquidität, Volumen
+Solana-RPC:    Mint-/Freeze-Autorität, Token-2022-Risiken, Top-10-Halter
+Optional Birdeye-Key (Einstellungen → Technik): zusätzlich Dev-Anteil,
+Token-Alter und Dev-Monitor. Der Key ist KEIN Wallet-Schlüssel.
+Meldet das Dashboard oft «Solana-Mintprüfung nicht verfügbar», unter
+Einstellungen → Technik einen eigenen RPC eintragen (z. B. kostenloser
+Helius-Zugang).
 
-DATEN UND EINSTELLUNGEN
------------------------
+REGELN (Standard, alles änderbar)
+---------------------------------
+Einstieg nur wenn: Liquidität ≥ $20'000, Pool 5 min bis 6 h alt,
+≥ $5'000 Volumen und ≥ 30 Käufe in 1 h, nicht mehr Verkäufe als Käufe,
+Mint- und Freeze-Autorität widerrufen, keine riskanten Token-2022-
+Funktionen, Top-10-Wallets ≤ 35 %, Score ≥ 60/100.
+Je Einstieg 4 % des Kontos, max. 6 offen, max. 3 neue pro Stunde,
+Tagesstopp ab −10 %.
+Ausstieg: Stop −25 %, 50 % Verkauf bei +100 %, 25 % bei +200 %, danach
+30 %-Trailing-Stop; Stop nach dem ersten Teilverkauf mindestens auf
+Einstand; Rug-Schutz bei −40 % Pool-Liquidität; Zeitstopp nach 6 h ohne
+Teilverkauf.
+
+DATEN
+-----
 Win+R → %LOCALAPPDATA%\Solana_Paper_Desk_V3
-  Dashboard.html            Übersicht (auch nach dem Beenden lesbar)
-  papier-einstellungen.json alle Regeln; mit Editor ändern, speichern,
-                            der nächste Scan übernimmt sie
-  journal.json              Kontostand und Positionen
-  Paper-Trades.csv          alle Käufe/Verkäufe (Excel-tauglich)
-  Pruefjournal.csv          warum welcher Pool gesperrt wurde
-V2-Daten werden nicht angefasst.
-Konto zurücksetzen: Bot beenden, journal.json löschen, neu starten.
-
-Wichtige Einstellungen (Standardwert):
-  min_liquiditaet_usd 20000 · max_pool_alter_stunden 6
-  min_volumen_1h_usd 5000 · min_kaeufe_1h 30
-  max_top10_anteil_prozent 35 · max_dev_anteil_prozent 5
-  min_score 60 · positionsgroesse_prozent 4 · max_offene_positionen 6
-  stop_loss_prozent 25 · trailing_stop_prozent 30
-  paper_modus false = nur beobachten, keine Paper-Einstiege
-  solana_rpc_url = eigener RPC (z. B. kostenloser Helius-Key) falls
-  der öffentliche Solana-RPC zu oft «Mintprüfung nicht verfügbar» meldet
-
-OPTIONAL: BIRDEYE
------------------
-Mit einem Birdeye-Daten-API-Key werden zusätzlich Dev-Anteil und
-Token-Alter geprüft und der Dev-Monitor aktiviert. Key als Windows-
-Benutzervariable BIRDEYE_API_KEY setzen (Start → «Umgebungsvariablen»),
-Bot neu starten. Der Key ist KEIN Wallet-Schlüssel; nicht teilen.
+  papier-einstellungen.json  Einstellungen
+  journal.json               Konto, Positionen, Verlauf
+  Paper-Trades.csv           alle Trades
+  Pruefjournal.csv           warum welcher Pool gesperrt wurde
+  bot.log                    Protokoll
+Konto zurücksetzen: Dashboard → System & Logs → «Paper-Konto zurücksetzen».
 
 GRENZEN
 -------
-Kurse kommen etwa minütlich von GeckoTerminal (kostenlose API), nicht
-in Echtzeit. Ein Stop wird zum ersten danach beobachteten Kurs gebucht,
-kann also schlechter ausfallen als −25 %. Fehlt ein Kurs oder ist zu
-wenig Liquidität sichtbar, wird kein Verkauf erfunden. Versteckte
-Verbindungen zwischen Wallets erkennt keine dieser Prüfungen.
-
-Quellen
-https://www.geckoterminal.com/dex-api
-https://solana.com/docs/rpc
-https://docs.birdeye.so/reference/get-defi-token_security
+Kurse kommen etwa minütlich, nicht in Echtzeit. Ein Stop wird zum ersten
+danach beobachteten Kurs gebucht und kann schlechter ausfallen als −25 %.
+Fehlt ein Kurs oder ist zu wenig Liquidität sichtbar, wird kein Verkauf
+erfunden. Versteckte Verbindungen zwischen Wallets erkennt keine Prüfung.
+Standby unterbricht den Bot.

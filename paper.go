@@ -20,7 +20,7 @@ type Position struct {
 	Entry, Stop, Peak, Left, Original, Mark, PNL        float64
 	EntryLiq, Liq, DevBase                              float64
 	Stage, Score, MonitorFails                          int
-	MonitorOK, PendingStop                              bool
+	MonitorOK, PendingStop, Manual                      bool
 }
 
 // Change is the unrealised move of the last observed price vs. the entry fill.
@@ -43,6 +43,13 @@ type Report struct {
 	Trades, Wins, Losses int
 	Top                  []string
 }
+
+// Point is one sample of the equity curve shown in the dashboard.
+type Point struct {
+	At     time.Time
+	Equity float64
+}
+
 type Book struct {
 	Version                          int
 	Start                            float64
@@ -54,6 +61,22 @@ type Book struct {
 	Stopped                          map[string]bool
 	Reports                          []Report
 	Wins, Losses                     int
+	Curve                            []Point
+}
+
+// sample appends the current equity to the curve, thinning old samples so
+// the history stays below ~1500 points however long the bot runs.
+func (b *Book) sample(now time.Time) {
+	b.Curve = append(b.Curve, Point{now, b.Equity})
+	if len(b.Curve) > 1500 {
+		thin := make([]Point, 0, 1000)
+		for i, p := range b.Curve[:1000] {
+			if i%2 == 0 {
+				thin = append(thin, p)
+			}
+		}
+		b.Curve = append(thin, b.Curve[1000:]...)
+	}
 }
 
 const bookVersion = 3
@@ -194,6 +217,8 @@ func (b *Book) update(i int, q Quote, now time.Time, c Config) bool {
 	liqDrop := c.LiqExitPct > 0 && p.EntryLiq > 0 && q.Liquidity < p.EntryLiq*(1-c.LiqExitPct/100)
 	timeUp := c.MaxHoldHours > 0 && p.Stage == 0 && now.Sub(p.Opened).Hours() >= c.MaxHoldHours
 	switch {
+	case p.Manual:
+		b.sell(p, p.Left, q, "Manuell im Dashboard geschlossen", now)
 	case p.DevSignal != "":
 		b.sell(p, p.Left, q, "Dev-Signal · "+p.DevSignal, now)
 	case p.PendingStop:

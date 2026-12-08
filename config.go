@@ -64,6 +64,7 @@ type Config struct {
 	Pages       int    `json:"gecko_seiten"`
 	RPC         string `json:"solana_rpc_url"`
 	BirdeyeKey  string `json:"birdeye_api_key"`
+	Port        int    `json:"dashboard_port"`
 
 	Birdeye string `json:"-"` // effective key (env var wins)
 }
@@ -83,7 +84,7 @@ func defaultConfig() Config {
 
 		MaxTop10Pct: 35, MaxDevPct: 5, MinScore: 60, AuditsPerScan: 5,
 
-		ScanSeconds: 60, Pages: 3, RPC: defaultRPC,
+		ScanSeconds: 60, Pages: 3, RPC: defaultRPC, Port: 8091,
 	}
 }
 
@@ -117,6 +118,9 @@ func (c *Config) sanitize() {
 	clampInt(&c.AuditsPerScan, 1, 30)
 	clampInt(&c.ScanSeconds, 30, 3600)
 	clampInt(&c.Pages, 1, 10)
+	if c.Port < 1024 || c.Port > 65535 {
+		c.Port = 8091
+	}
 	c.RPC = strings.TrimSpace(c.RPC)
 	if !strings.HasPrefix(c.RPC, "https://") && !strings.HasPrefix(c.RPC, "http://") {
 		c.RPC = defaultRPC
