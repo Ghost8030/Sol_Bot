@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="refresh" content="60">
+<title>Solana Paper Desk · Scanner</title>
+<style>
+:root{color-scheme:dark;--bg:#101326;--panel:#1a2037;--edge:#36425e;--ink:#f7f5ff;--muted:#aeb8d4;--violet:#cfb5ff;--cyan:#7cead6;--amber:#ffcc91;--red:#ffacae;font:15px system-ui}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top,#2a1d49,var(--bg) 47%);color:var(--ink)}main{max-width:1220px;margin:auto;padding:33px 20px}
+header{display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;align-items:center}h1{font-size:clamp(34px,6vw,52px);letter-spacing:-.055em;margin:.08em 0}h2{font-size:19px;margin:0}p{color:var(--muted);margin:6px 0 10px}.overline{letter-spacing:.14em;color:var(--cyan);font-weight:800;font-size:11px}.pill{color:var(--amber);border:1px solid #71604c;border-radius:999px;padding:7px 11px;font-size:12px;font-weight:700}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:18px}.card,.panel{background:var(--panel);border:1px solid var(--edge);border-radius:13px;padding:16px}.card small{color:var(--muted)}.card b{font-size:27px;display:block;margin-top:5px}.panel{margin-top:14px}
+.bar{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center}.scroll{overflow:auto}table{border-collapse:collapse;width:100%;text-align:left}td,th{padding:10px 8px;border-bottom:1px solid var(--edge)}th{font-size:12px;white-space:nowrap;color:var(--muted)}td:nth-child(2),td:nth-child(3),td:nth-child(4){white-space:nowrap}summary{cursor:pointer;color:var(--violet)}a{color:var(--cyan)}.No{color:var(--red)}.Unknown{color:var(--amber)}.Yes{color:var(--cyan)}small{color:var(--muted)}ol{padding-left:22px}li{margin:4px 0}code{overflow-wrap:anywhere}
+@media(max-width:650px){main{padding:20px 10px}.grid{grid-template-columns:repeat(2,1fr)}.card,.panel{padding:12px}}
+</style>
+<main>
+<header><div><div class="overline">SOLANA · LIVE-POOL-DATEN</div><h1>Solana Paper Desk</h1><p id="stamp">{{.Status}} · Letzter Scan: {{clock .At}}</p></div><span class="pill">SIMULATION · KEINE ECHTEN ORDERS</span></header>
+<div class="grid">
+<div class="card"><small>Pools im letzten Scan</small><b>{{len .Results}}</b></div>
+<div class="card"><small>Virtueller Kontowert</small><b>{{printf "$%.2f" .Book.Equity}}</b></div>
+<div class="card"><small>Offene Positionen</small><b>{{len .Book.Positions}} / 6</b></div>
+<div class="card"><small>Paper-Ausführungen</small><b>{{len .Book.Fills}}</b></div>
+</div>
+<section class="panel"><div class="bar"><h2>Virtuelles Konto</h2><a href="Paper-Trades.csv" download>Paper-Trades als CSV</a></div>
+<p>{{.Gate}}{{if .Book.Halt}} · Tagesstopp aktiv bis 00:00 UTC{{end}}</p>
+<p>Cash: {{printf "$%.2f" .Book.Cash}} · Realisiert: {{printf "$%.2f" .Book.Realized}} · Gewinner / Verlierer: {{.Book.Wins}} / {{.Book.Losses}}. Bei fehlenden Kursen sind Kontowerte nur der letzte beobachtete Stand.</p>
+<div class="scroll"><table><thead><tr><th>Position</th><th>Einstieg</th><th>Letzter Kurs</th><th>Stop</th><th>Dev-Monitor</th></tr></thead><tbody>
+{{range .Book.Positions}}<tr><td>{{.Name}}</td><td>{{printf "%.8g" .Entry}}</td><td>{{printf "%.8g" .Mark}} · {{clock .MarkAt}}</td><td>{{printf "%.8g" .Stop}}</td><td>{{if .DevSignal}}Exit wartet auf Kurs{{else if .MonitorOK}}Letzter Check OK{{else}}Unterbrochen{{end}}</td></tr>{{else}}<tr><td colspan="5">Keine offenen Paper-Positionen</td></tr>{{end}}
+</tbody></table></div>
+<details><summary>Berichte 08:00 / 20:00 UTC</summary>{{range .Book.Reports}}<p>{{clock .At}} · {{printf "$%.2f" .Equity}} · {{.Trades}} Ausführungen · W/L {{.Wins}}/{{.Losses}} · {{.Top}}</p>{{else}}<p>Noch kein Bericht gespeichert.</p>{{end}}</details>
+</section>
+<section class="panel"><div class="bar"><h2>Aktuelle Kandidaten</h2><a href="Pruefjournal.csv" download>Prüfjournal als CSV</a></div><p>Nach gemeldeter Liquidität sortiert. Pool-Alter ist nicht das Token-Alter. Keine verifizierte Vollabdeckung.</p>
+<div class="scroll"><table><thead><tr><th>Pool / Quelle</th><th>Liquidität USD</th><th>Pool-Alter</th><th>Mint-Autorität</th><th>Sperrgrund</th></tr></thead><tbody>
+{{$root:=.}}{{range .Results}}<tr><td><a href="https://www.geckoterminal.com/solana/pools/{{.Pool.Address}}">{{.Pool.Name}}</a><br><small>{{if .Pool.Mint}}<a href="https://explorer.solana.com/address/{{.Pool.Mint}}">Mint · Solana Explorer</a>{{else}}Mint unbekannt{{end}}</small></td><td>{{if .Pool.HasLiquidity}}{{printf "$%.2f" .Pool.Liquidity}}{{else}}–{{end}}</td><td>{{age $root.At .Pool.Created}}</td><td>{{.Pool.MintStatus}}</td><td><details><summary>{{.Rule}} · {{.Reason}}{{if .Score}} · Score {{.Score}}{{end}}</summary><ol>{{range .Gates}}<li>R{{.Rule}} · <b>{{.Status}}</b>: {{.Detail}}</li>{{end}}</ol></details></td></tr>{{else}}<tr><td colspan="5">Noch keine Pools im aktuellen Scan.</td></tr>{{end}}
+</tbody></table></div></section>
+<section class="panel"><h2>Die fünf Stufen</h2><ol>
+<li><b>Finder:</b> Liest bis zu drei Seiten der neuen Solana-Pools; prüft Liquidität und die Altersuntergrenze anhand des Pools.</li>
+<li><b>Auditor:</b> Prüft die Mint-Autorität auf Solana. Das zusätzliche Birdeye-Audit benötigt einen Daten-API-Key. {{if .Slot}}RPC-Slot: {{.Slot}}.{{end}}</li>
+<li><b>Judge:</b> Deterministischer Score aus Liquidität, Top-10-Anteil und Dev-Anteil. Kein Sprachmodell nötig.</li>
+<li><b>Stager:</b> Simuliert bei Freigabe 4 % des aktuellen Kontos; maximal sechs Positionen, drei Einstiege je Stunde.</li>
+<li><b>Closer:</b> Verwaltet Stop und Teilverkäufe. Erkannter direkter Dev-Transfer Richtung erfasste Börse: nächster nutzbarer simulierter Kurs.</li>
+</ol><small>Keine Wallet oder echten Orders. Kein vollständiger Dev-Transfer-Feed. Das gespeicherte Dashboard bleibt nach dem Schliessen lesbar; es zeigt dann nur den letzten Scan.</small></section></main></html>
