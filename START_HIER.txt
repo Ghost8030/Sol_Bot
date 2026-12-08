@@ -1,73 +1,87 @@
-SOLANA PAPER DESK V2 · WINDOWS
+SOLANA PAPER DESK V3 · WINDOWS
 ==============================
 
-Start: ZIP entpacken, Solana_Paper_Desk_V2.exe öffnen (oder ARM64).
-Python, Grok und eine Wallet sind nicht nötig. Die EXE ist nicht
-digital signiert. Windows kann dies anzeigen. Die Seite öffnet sich
-lokal im Standardbrowser. Das Programmfenster darf minimiert werden.
-Strg+C oder Schliessen stoppt den Bot. Standby unterbricht ihn.
-Autostart: Verknüpfung zur EXE unter Win+R → shell:startup ablegen.
+Start: ZIP entpacken, Solana_Paper_Desk_V3.exe doppelklicken
+(Windows auf ARM, z. B. Surface/Snapdragon: Solana_Paper_Desk_V3_ARM64.exe).
+Python, Grok, ein API-Key und eine Wallet sind nicht nötig.
 
-STANDARD: LISTEN UND PRÜFEN
---------------------------
-Die EXE scannt im Standardzustand wie V1 und speichert Kandidaten,
-Sperrgründe und Kontodaten. Ohne Zusatzdaten keine Paper-Einstiege.
-Die Daten bleiben auf deinem PC. Win+R:
-%LOCALAPPDATA%\Solana_Paper_Desk_V2
-Dashboard.html, journal.json, Pruefjournal.csv, Paper-Trades.csv.
-V1 wird nicht überschrieben. Morgenberichte erscheinen im Dashboard,
-wenn der Bot um 08:00 bzw. 20:00 UTC innerhalb der Stunde läuft.
+Die EXE ist nicht digital signiert. Windows SmartScreen zeigt deshalb
+evtl. «Der Computer wurde durch Windows geschützt»: «Weitere
+Informationen» → «Trotzdem ausführen». Manche Virenscanner melden
+unsignierte Go-Programme fälschlich; der Quellcode liegt im Repository.
 
-PAPER-MODUS FREISCHALTEN
+Das Dashboard öffnet sich im Standardbrowser und lädt sich jede Minute neu.
+Das schwarze Programmfenster darf minimiert werden, aber nicht geschlossen:
+Schliessen oder Strg+C stoppt den Bot. Standby unterbricht ihn.
+
+ES IST EINE SIMULATION
+----------------------
+100 virtuelle USD. Keine Wallet, keine echten Orders, kein echtes Geld.
+Die Ergebnisse zeigen, wie die Regeln mit echten Live-Kursen
+abgeschnitten hätten, inklusive angenommener Slippage und Gebühren.
+Gute Paper-Ergebnisse sind keine Garantie für echten Handel.
+
+WAS GEGENÜBER V2 BESSER IST
+---------------------------
+- Paper-Trades laufen sofort, ohne Birdeye-Key und ohne Börsenliste.
+  (V2 blockierte ohne beides jeden Einstieg.)
+- Zusätzliche Sicherheitsprüfungen: Freeze-Autorität und riskante
+  Token-2022-Funktionen (Zwangs-Übertragung, Transfer-Hook, Gebühren,
+  Pause), alles in einem einzigen RPC-Aufruf.
+- Top-10-Halter werden auch ohne Birdeye geprüft (Solana-RPC), wobei
+  der Liquiditäts-Tresor des Pools herausgerechnet wird.
+- Handelsaktivität als Filter: Mindestvolumen, Mindestanzahl Käufe,
+  nicht mehr Verkäufe als Käufe, keine überhitzten +1000 %-Kerzen.
+- Bessere Ausstiege: Nach dem ersten Teilverkauf läuft sofort der
+  30 %-Trailing-Stop (V2 erst nach dem zweiten), Stop mindestens auf
+  Einstand, Ausstieg bei −40 % Pool-Liquidität (Rug-Schutz) und
+  Zeitstopp nach 6 h ohne Gewinnmitnahme.
+- Mit Birdeye-Key: Dev-Monitor erkennt jeden Verkauf/Transfer des
+  Creators (−20 % Bestand), nicht nur Überweisungen an bekannte Börsen.
+- Robuster: automatische Wiederholung bei API-Limits (HTTP 429),
+  fehlende Seiten 2/3 stoppen nicht mehr alle Einstiege,
+  Audits werden 10 min zwischengespeichert, Journal wächst nicht endlos.
+- Preiseinfluss nach Pool-Grösse wird mitsimuliert.
+- Alle Regeln einstellbar in papier-einstellungen.json.
+
+DATEN UND EINSTELLUNGEN
 -----------------------
-1. Wenn du bereits einen Birdeye-Daten-API-Key mit Zugriff auf
-   Token Security hast, setze ihn in Windows als Benutzervariable
-   BIRDEYE_API_KEY (über «Umgebungsvariablen»). Schliesse und starte
-   das Programm neu; falls nötig Windows ab- und wieder anmelden.
-   Der Key ist KEIN Wallet-Schlüssel. Nicht im Chat oder im Log teilen.
-2. Nach dem ersten Start im Datenordner papier-einstellungen.json
-   öffnen und unter exchange_addresses verifizierte Solana-Adressen
-   für die Börsen eintragen, die du beobachten willst. Nur belegte
-   Token-Konten oder Wallet-Owner der Börse verwenden. Leere Liste =
-   kein Einstieg. Vorlagen oder Demo-Adressen sind keine Nachweise.
-3. Das Dashboard zeigt, weshalb der Modus freigegeben ist oder blockiert.
-   Es gibt keine echte Order- oder Wallet-Funktion.
+Win+R → %LOCALAPPDATA%\Solana_Paper_Desk_V3
+  Dashboard.html            Übersicht (auch nach dem Beenden lesbar)
+  papier-einstellungen.json alle Regeln; mit Editor ändern, speichern,
+                            der nächste Scan übernimmt sie
+  journal.json              Kontostand und Positionen
+  Paper-Trades.csv          alle Käufe/Verkäufe (Excel-tauglich)
+  Pruefjournal.csv          warum welcher Pool gesperrt wurde
+V2-Daten werden nicht angefasst.
+Konto zurücksetzen: Bot beenden, journal.json löschen, neu starten.
 
-REGELN UND GRENZEN
-------------------
-100 virtuelle USD Startguthaben. Live-Pool-Rohdaten von GeckoTerminal,
-öffentliche Solana-RPC-Prüfung für Mint-Autorität und Birdeye-Audit
-für Token-Alter, Creator-Anteil und Top-10-Halter. Der Providerwert
-bezieht sich auf die von Birdeye erfasste Verteilung. Versteckte
-Zusammenhänge zwischen Wallets sind damit nicht ausgeschlossen.
-Ein einfacher nachvollziehbarer Score (kein KI-Modell) nutzt nur
-Abstände zu den Grenzwerten; Voraussetzung bleibt ein Score von 80.
-Unvollständige Pflichtdaten bedeuten keinen Einstieg.
+Wichtige Einstellungen (Standardwert):
+  min_liquiditaet_usd 20000 · max_pool_alter_stunden 6
+  min_volumen_1h_usd 5000 · min_kaeufe_1h 30
+  max_top10_anteil_prozent 35 · max_dev_anteil_prozent 5
+  min_score 60 · positionsgroesse_prozent 4 · max_offene_positionen 6
+  stop_loss_prozent 25 · trailing_stop_prozent 30
+  paper_modus false = nur beobachten, keine Paper-Einstiege
+  solana_rpc_url = eigener RPC (z. B. kostenloser Helius-Key) falls
+  der öffentliche Solana-RPC zu oft «Mintprüfung nicht verfügbar» meldet
 
-Pro Einstieg 4 % vom virtuellen Konto, maximal 6 offen und 3 neue
-Einstiege im rollierenden Stundenfenster. -25 % initialer Stop,
-kein Nachkaufen, kein Wiedereinstieg nach einem Stop. 50 % Teilverkauf
-bei +100 %, 25 % bei +200 %, verbleibende 25 % mit 30 %-Trailing.
-Beim Tagesverlust ab 10 % bis 00:00 UTC keine neuen Käufe. Basis
-ist der letzte beobachtete Kontostand beim UTC-Tageswechsel.
+OPTIONAL: BIRDEYE
+-----------------
+Mit einem Birdeye-Daten-API-Key werden zusätzlich Dev-Anteil und
+Token-Alter geprüft und der Dev-Monitor aktiviert. Key als Windows-
+Benutzervariable BIRDEYE_API_KEY setzen (Start → «Umgebungsvariablen»),
+Bot neu starten. Der Key ist KEIN Wallet-Schlüssel; nicht teilen.
 
-Erfasst werden direkte bestätigte SPL-Transfers vom zugeordneten
-Creator an die eingetragenen Exchange-Adressen. Keine volle Abdeckung:
-nicht gelistete Einzahlungsadressen, indirekte Transfers, weitere
-Dev-Wallets oder nicht gelieferte RPC-Daten können fehlen.
-Wenn eine Lücke im Dev-Signaturverlauf erkannt wird, zeigt der Bot
-sie an und stoppt neue Einstiege. Normale Stops bleiben aktiv.
-Erkanntes Dev-Signal bleibt vorgemerkt, bis ein nutzbarer Kurs vorliegt.
-Kein Same-Block-Versprechen. Abruf etwa minütlich, bei API-Ausfällen
-langsamer. Verpasste Preise werden nicht rückwirkend als Fills gebucht.
+GRENZEN
+-------
+Kurse kommen etwa minütlich von GeckoTerminal (kostenlose API), nicht
+in Echtzeit. Ein Stop wird zum ersten danach beobachteten Kurs gebucht,
+kann also schlechter ausfallen als −25 %. Fehlt ein Kurs oder ist zu
+wenig Liquidität sichtbar, wird kein Verkauf erfunden. Versteckte
+Verbindungen zwischen Wallets erkennt keine dieser Prüfungen.
 
-Simulation: 3 % pauschale Slippage je Seite, 0,1 % plus $0,01
-angenommene Kosten pro Ausführung. Keine echte DEX-Route, kein
-nachgewiesenes max. 3 %-Limit am Markt. Falls kein verwendbarer Poolpreis
-oder zu wenig sichtbare Liquidität da ist, wird kein Verkauf erfunden.
-Ein Stop ist keine Garantie für einen Preis oder überhaupt einen Fill.
-
-Offizielle Quellen
-https://data.birdeye.so/docs/data-api/security/get-defi-token-security
+Quellen
 https://www.geckoterminal.com/dex-api
-https://solana.com/developers/docs/rpc/http/getsignaturesforaddress
+https://solana.com/docs/rpc
+https://docs.birdeye.so/reference/get-defi-token_security
